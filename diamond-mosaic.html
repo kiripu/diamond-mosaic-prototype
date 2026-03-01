@@ -336,20 +336,15 @@ const SHAPES = {
 // ===== LEVELS =====
 const LEVELS = [
   {
-    id: 1, cols: 4, rows: 4, activeLineCount: 4,
+    id: 1, cols: 4, rows: 2, activeLineCount: 2,
     grid: [
-      [null,     "circle",  "circle",  null],
-      ["square", "square",  "star",    "star"],
-      ["star",   "triangle","triangle","square"],
-      [null,     "diamond", "diamond", null],
+      ["circle", "circle", "circle", "circle"],
+      ["circle", "circle", "circle", "circle"],
     ],
     prefilled: [],
     lines: [
-      ["circle", "circle", "star", "star"],
-      ["square", "square", "star", "triangle"],
-      ["diamond", "diamond", "triangle", "square"],
-      ["circle", "square", "triangle", "diamond"],
-      ["star", "star", "circle", "circle"],
+      ["circle", "circle", "circle", "circle"],
+      ["circle", "circle", "circle", "circle"],
     ],
   },
   {

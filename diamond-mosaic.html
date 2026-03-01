@@ -65,7 +65,15 @@
     flex: 1; display: flex;
     align-items: center; justify-content: center;
     padding: 4px 16px; min-height: 0;
+    overflow: hidden;
+    position: relative;
   }
+  #field-container.pannable {
+    align-items: flex-start;
+    justify-content: flex-start;
+    cursor: grab;
+  }
+  #field-container.pannable.panning { cursor: grabbing; }
   #game-field {
     display: grid;
     padding: 12px;
@@ -436,6 +444,53 @@ const LEVELS = [
       ["triangle", "star",     "circle"],
     ],
   },
+  {
+    id: 6, cols: 9, rows: 9, activeLineCount: 4,
+    grid: [
+      ["star",     "heart",    "diamond",  "circle",   "triangle", "star",     "heart",    "diamond",  "circle"],
+      ["circle",   "diamond",  "triangle", "heart",    "star",     "circle",   "diamond",  "triangle", "heart"],
+      ["heart",    "triangle", "star",     "diamond",  "circle",   "heart",    "triangle", "star",     "diamond"],
+      ["diamond",  "star",     "circle",   "triangle", "heart",    "diamond",  "star",     "circle",   "triangle"],
+      ["triangle", "circle",   "heart",    "star",     "diamond",  "triangle", "circle",   "heart",    "star"],
+      ["star",     "heart",    "diamond",  "circle",   "triangle", "star",     "heart",    "diamond",  "circle"],
+      ["circle",   "diamond",  "triangle", "heart",    "star",     "circle",   "diamond",  "triangle", "heart"],
+      ["heart",    "triangle", "star",     "diamond",  "circle",   "heart",    "triangle", "star",     "diamond"],
+      ["diamond",  "star",     "circle",   "triangle", "heart",    "diamond",  "star",     "circle",   "triangle"],
+    ],
+    prefilled: [],
+    lines: [
+      ["star",     "heart",    "diamond"],
+      ["circle",   "triangle", "star"],
+      ["heart",    "diamond",  "circle"],
+      ["circle",   "diamond",  "triangle"],
+      ["heart",    "star",     "circle"],
+      ["diamond",  "triangle", "heart"],
+      ["heart",    "triangle", "star"],
+      ["diamond",  "circle",   "heart"],
+      ["triangle", "star",     "diamond"],
+      ["diamond",  "star",     "circle"],
+      ["triangle", "heart",    "diamond"],
+      ["star",     "circle",   "triangle"],
+      ["triangle", "circle",   "heart"],
+      ["star",     "diamond",  "triangle"],
+      ["circle",   "heart",    "star"],
+      ["star",     "heart",    "diamond"],
+      ["circle",   "triangle", "star"],
+      ["heart",    "diamond",  "circle"],
+      ["circle",   "diamond",  "triangle"],
+      ["heart",    "star",     "circle"],
+      ["diamond",  "triangle", "heart"],
+      ["heart",    "triangle", "star"],
+      ["diamond",  "circle",   "heart"],
+      ["triangle", "star",     "diamond"],
+      ["diamond",  "star",     "circle"],
+      ["triangle", "heart",    "diamond"],
+      ["star",     "circle",   "triangle"],
+      ["heart",    "diamond",  "star"],
+      ["triangle", "star",     "circle"],
+      ["diamond",  "circle",   "triangle"],
+    ],
+  },
 ];
 
 // ===== STATE =====
@@ -455,6 +510,12 @@ let dragIdx = null;
 let snapRow = -1, snapCol = -1;
 let isProcessing = false;
 let dragOffsetX = 0, dragOffsetY = 0;
+
+// Pan state
+let isPanning = false;
+let panX = 0, panY = 0;
+let panStartX = 0, panStartY = 0;
+let panBaseX = 0, panBaseY = 0;
 
 const $ = id => document.getElementById(id);
 const gameField = $('game-field');
@@ -507,7 +568,19 @@ function calcCellSize() {
   const maxFieldH = window.innerHeight * 0.46 - PAD * 2;
   const fitW = Math.floor((maxFieldW - GAP * (state.cols - 1)) / state.cols);
   const fitH = Math.floor((maxFieldH - GAP * (state.rows - 1)) / state.rows);
-  cellSize = Math.min(fitW, fitH, 60);
+  const ideal = Math.min(fitW, fitH, 60);
+  const MIN_CELL = 50;
+  cellSize = Math.max(ideal, MIN_CELL);
+
+  // Enable scrolling if field overflows container
+  const fieldW = state.cols * cellSize + (state.cols - 1) * GAP + PAD * 2;
+  const fieldH = state.rows * cellSize + (state.rows - 1) * GAP + PAD * 2;
+  const container = $('field-container');
+  if (fieldW > maxFieldW + PAD * 2 + 32 || fieldH > maxFieldH + PAD * 2) {
+    container.classList.add('pannable');
+  } else {
+    container.classList.remove('pannable');
+  }
 }
 
 // ===== INIT =====
@@ -548,6 +621,7 @@ function initLevel(idx) {
   }
 
   calcCellSize();
+  resetPan();
   $('level-info').textContent = `Level ${lvl.id}`;
   updateLinesLeft();
   renderField();
@@ -902,6 +976,66 @@ $('btn-back').addEventListener('click', () => {
   isDragging = false;
   isProcessing = false;
   showLevelSelect();
+});
+
+// ===== FIELD PAN =====
+function resetPan() {
+  panX = 0; panY = 0;
+  gameField.style.transform = '';
+}
+
+function applyPan() {
+  gameField.style.transform = `translate(${panX}px, ${panY}px)`;
+}
+
+function clampPan() {
+  const container = $('field-container');
+  const cw = container.clientWidth;
+  const ch = container.clientHeight;
+  const fw = gameField.offsetWidth;
+  const fh = gameField.offsetHeight;
+  const minX = Math.min(0, cw - fw);
+  const minY = Math.min(0, ch - fh);
+  panX = Math.max(minX, Math.min(0, panX));
+  panY = Math.max(minY, Math.min(0, panY));
+}
+
+const fieldContainer = $('field-container');
+
+fieldContainer.addEventListener('pointerdown', (e) => {
+  if (!fieldContainer.classList.contains('pannable')) return;
+  if (isDragging) return;
+  // Only pan if touching the field area, not lines
+  if (e.target.closest('#lines-container')) return;
+
+  isPanning = true;
+  panStartX = e.clientX;
+  panStartY = e.clientY;
+  panBaseX = panX;
+  panBaseY = panY;
+  fieldContainer.classList.add('panning');
+  fieldContainer.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+
+fieldContainer.addEventListener('pointermove', (e) => {
+  if (!isPanning) return;
+  e.preventDefault();
+  panX = panBaseX + (e.clientX - panStartX);
+  panY = panBaseY + (e.clientY - panStartY);
+  clampPan();
+  applyPan();
+});
+
+fieldContainer.addEventListener('pointerup', (e) => {
+  if (!isPanning) return;
+  isPanning = false;
+  fieldContainer.classList.remove('panning');
+});
+
+fieldContainer.addEventListener('pointercancel', () => {
+  isPanning = false;
+  fieldContainer.classList.remove('panning');
 });
 </script>
 </body>

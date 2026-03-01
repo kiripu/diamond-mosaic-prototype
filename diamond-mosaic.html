@@ -415,6 +415,7 @@ let isDragging = false;
 let dragIdx = null;
 let snapRow = -1, snapCol = -1;
 let isProcessing = false;
+let dragOffsetX = 0, dragOffsetY = 0;
 
 const $ = id => document.getElementById(id);
 const gameField = $('game-field');
@@ -603,9 +604,20 @@ function startDrag(e, idx) {
   });
 
   dragGhost.style.display = 'flex';
-  positionGhost(e.clientX, e.clientY, line.length);
 
+  // Remember offset between pointer and top-left of the line row
   const rows = linesArea.querySelectorAll('.line-row');
+  const rowRect = rows[idx] ? rows[idx].getBoundingClientRect() : null;
+  if (rowRect) {
+    dragOffsetX = e.clientX - rowRect.left;
+    dragOffsetY = e.clientY - rowRect.top;
+  } else {
+    const ghostW = line.length * cellSize + (line.length - 1) * GAP;
+    dragOffsetX = ghostW / 2;
+    dragOffsetY = cellSize / 2;
+  }
+
+  positionGhost(e.clientX, e.clientY, line.length);
   if (rows[idx]) rows[idx].classList.add('dragging');
 
   document.addEventListener('pointermove', onMove);
@@ -625,9 +637,9 @@ function positionGhost(cx, cy, len) {
 
   if (nearField) {
     // Snap to grid
-    const ghostLeft = cx - ghostW / 2;
+    const ghostLeft = cx - dragOffsetX;
     let col = Math.round((ghostLeft - x0) / step);
-    let row = Math.round((cy - y0 - cellSize / 2) / step);
+    let row = Math.round((cy - dragOffsetY - y0) / step);
 
     // Allow partial overhang but at least 1 crystal on field
     col = Math.max(-(len - 1), Math.min(state.cols - 1, col));
@@ -643,10 +655,10 @@ function positionGhost(cx, cy, len) {
 
     showPreview(row, col, len);
   } else {
-    // Free float
-    dragGhost.style.left = cx + 'px';
-    dragGhost.style.top = cy + 'px';
-    dragGhost.style.transform = 'translate(-50%, -50%)';
+    // Free float — maintain grab offset
+    dragGhost.style.left = (cx - dragOffsetX) + 'px';
+    dragGhost.style.top = (cy - dragOffsetY) + 'px';
+    dragGhost.style.transform = 'none';
     dragGhost.classList.remove('snapped');
     snapRow = -1; snapCol = -1;
   }

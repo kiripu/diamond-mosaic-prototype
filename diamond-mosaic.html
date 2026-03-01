@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Diamond Mosaic: Lines</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-dark: #1a1028;
+    --bg-card: #251840;
+    --bg-field: #1e1235;
+    --accent-gold: #f0c040;
+    --accent-pink: #e84393;
+    --accent-cyan: #00cec9;
+    --text-light: #f0e6ff;
+    --text-dim: #8a7aaa;
+    --cell-empty: rgba(255,255,255,0.06);
+    --cell-border: rgba(255,255,255,0.12);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg-dark);
+    font-family: 'Fredoka', sans-serif;
+    color: var(--text-light);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #app {
+    width: 100%; height: 100%;
+    max-width: 430px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, #1a1028 0%, #0f0a1a 100%);
+  }
+
+  /* HEADER */
+  #header {
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  #header h1 {
+    font-size: 17px; font-weight: 700;
+    background: linear-gradient(135deg, var(--accent-gold), #ffeaa7);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  #level-info { font-size: 14px; color: var(--text-dim); font-weight: 600; }
+  #lines-left { font-size: 13px; color: var(--accent-cyan); font-weight: 600; }
+
+  /* FIELD */
+  #field-container {
+    flex: 1; display: flex;
+    align-items: center; justify-content: center;
+    padding: 4px 16px; min-height: 0;
+  }
+  #game-field {
+    display: grid;
+    padding: 12px;
+    background: var(--bg-field);
+    border-radius: 16px;
+    border: 2px solid rgba(255,255,255,0.08);
+    box-shadow: inset 0 2px 20px rgba(0,0,0,0.4);
+    position: relative;
+  }
+
+  .cell {
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .cell.empty-no-shape { background: transparent; border: none; }
+  .cell.empty-with-shape {
+    background: var(--cell-empty);
+    border: 2px dashed var(--cell-border);
+  }
+  .cell.filled {
+    border: 2px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.08);
+  }
+  .cell.filled.anim-pop {
+    animation: fillPop 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .cell .shape-icon { width: 70%; height: 70%; opacity: 0.3; }
+  .cell.filled .shape-icon {
+    opacity: 1; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+  }
+
+  .cell.preview-ok { background: rgba(0,206,201,0.2); border-color: var(--accent-cyan); }
+  .cell.preview-conflict { background: rgba(232,67,147,0.2); border-color: var(--accent-pink); }
+  .cell.preview-miss { background: rgba(255,165,0,0.2); border-color: orange; }
+
+  .cell.anim-conflict { animation: shake 0.4s ease; }
+  .cell.anim-fall { animation: fall 0.4s ease forwards; }
+
+  @keyframes fillPop {
+    0% { transform: scale(0.5); opacity: 0; }
+    60% { transform: scale(1.15); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-4px); }
+    40% { transform: translateX(4px); }
+    60% { transform: translateX(-3px); }
+    80% { transform: translateX(3px); }
+  }
+  @keyframes fall {
+    0% { transform: translateY(0) rotate(0); opacity: 1; }
+    100% { transform: translateY(60px) rotate(20deg); opacity: 0; }
+  }
+
+  /* LINES AREA */
+  #lines-container {
+    flex-shrink: 0;
+    padding: 6px 16px 16px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  #lines-label {
+    font-size: 12px; color: var(--text-dim);
+    text-align: center; font-weight: 600;
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  .line-row {
+    display: flex; justify-content: center;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    border: none;
+    cursor: grab;
+    transition: opacity 0.2s, transform 0.2s;
+    width: fit-content;
+    margin: 0 auto;
+  }
+  .line-row:active { cursor: grabbing; }
+  .line-row.dragging { opacity: 0.3; transform: scale(0.95); }
+
+  .line-crystal {
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--cell-empty);
+    border: 2px solid var(--cell-border);
+  }
+  .line-crystal .shape-icon {
+    width: 70%; height: 70%;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+  }
+
+  /* DRAG GHOST */
+  #drag-ghost {
+    position: fixed;
+    display: none;
+    flex-direction: row;
+    padding: 0;
+    z-index: 1000;
+    pointer-events: none;
+    border-radius: 10px;
+  }
+  #drag-ghost.snapped {
+    background: rgba(37,24,64,0.6);
+    border: 2px solid rgba(240,192,64,0.5);
+    box-shadow: 0 0 20px rgba(240,192,64,0.2);
+    transition: left 0.06s ease-out, top 0.06s ease-out;
+  }
+  #drag-ghost:not(.snapped) {
+    background: rgba(37,24,64,0.8);
+    border: 2px solid rgba(255,255,255,0.15);
+    transition: none;
+  }
+  .ghost-crystal {
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ghost-crystal .shape-icon { width: 70%; height: 70%; }
+
+  /* OVERLAY */
+  #overlay {
+    position: absolute; inset: 0;
+    background: rgba(10,6,18,0.85);
+    display: none; align-items: center; justify-content: center;
+    z-index: 2000; backdrop-filter: blur(6px);
+  }
+  #overlay.show { display: flex; }
+  .overlay-content { text-align: center; padding: 32px; }
+  .overlay-content h2 { font-size: 32px; margin-bottom: 8px; }
+  .overlay-content p { font-size: 16px; color: var(--text-dim); margin-bottom: 24px; }
+  .overlay-content button {
+    padding: 12px 32px; font-family: 'Fredoka', sans-serif;
+    font-size: 16px; font-weight: 700; border: none;
+    border-radius: 12px; cursor: pointer; margin: 0 6px;
+    transition: transform 0.15s;
+  }
+  .overlay-content button:active { transform: scale(0.95); }
+  .btn-primary { background: linear-gradient(135deg, var(--accent-gold), #f39c12); color: #1a1028; }
+  .btn-secondary { background: var(--bg-card); color: var(--text-light); border: 2px solid rgba(255,255,255,0.15) !important; }
+
+  /* SHAPE COLORS */
+  .shape-circle { color: #e74c3c; }
+  .shape-diamond { color: #3498db; }
+  .shape-star { color: #f1c40f; }
+  .shape-triangle { color: #2ecc71; }
+  .shape-square { color: #9b59b6; }
+  .shape-hexagon { color: #e67e22; }
+  .shape-heart { color: #e84393; }
+  .shape-cross { color: #00cec9; }
+  .shape-moon { color: #a29bfe; }
+  .shape-drop { color: #55efc4; }
+
+  /* LEVEL SELECT */
+  #level-select {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  #ls-header {
+    padding: 32px 16px 16px;
+    text-align: center; flex-shrink: 0;
+  }
+  #ls-header h1 {
+    font-size: 28px; font-weight: 700;
+    background: linear-gradient(135deg, var(--accent-gold), #ffeaa7);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+  }
+  #ls-header p {
+    font-size: 14px; color: var(--text-dim); font-weight: 600;
+  }
+  #ls-list {
+    flex: 1; overflow-y: auto;
+    padding: 12px 24px 32px;
+    display: flex; flex-direction: column; gap: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ls-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px;
+    background: var(--bg-card);
+    border-radius: 14px;
+    border: 2px solid rgba(255,255,255,0.06);
+    transition: border-color 0.2s;
+  }
+  .ls-item:active { border-color: var(--accent-gold); }
+  .ls-item-number {
+    font-size: 20px; font-weight: 700; color: var(--text-light);
+  }
+  .ls-item-btn {
+    padding: 8px 24px;
+    font-family: 'Fredoka', sans-serif;
+    font-size: 14px; font-weight: 700;
+    border: none; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent-gold), #f39c12);
+    color: #1a1028; cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .ls-item-btn:active { transform: scale(0.95); }
+
+  /* BACK BUTTON */
+  #btn-back {
+    background: none; border: none;
+    color: var(--text-light);
+    font-size: 22px; font-weight: 700;
+    cursor: pointer; padding: 4px 8px;
+    font-family: 'Fredoka', sans-serif;
+    transition: opacity 0.2s;
+  }
+  #btn-back:active { opacity: 0.6; }
+
+  /* GAME SCREEN */
+  #game-screen {
+    width: 100%; height: 100%;
+    flex-direction: column;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- LEVEL SELECT SCREEN -->
+  <div id="level-select">
+    <div id="ls-header">
+      <h1>Diamond Mosaic</h1>
+      <p>Выбери уровень</p>
+    </div>
+    <div id="ls-list"></div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="game-screen" style="display:none;">
+    <div id="header">
+      <button id="btn-back">←</button>
+      <h1>Diamond Mosaic</h1>
+      <span id="level-info">Level 1</span>
+      <span id="lines-left"></span>
+    </div>
+    <div id="field-container">
+      <div id="game-field"></div>
+    </div>
+    <div id="lines-container">
+      <div id="lines-label">Выбери линию</div>
+      <div id="lines-area"></div>
+    </div>
+    <div id="drag-ghost"></div>
+    <div id="overlay">
+      <div class="overlay-content" id="overlay-inner"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== SHAPES =====
+const SHAPES = {
+  circle:   { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-circle"><circle cx="50" cy="50" r="40" fill="currentColor"/></svg>` },
+  diamond:  { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-diamond"><polygon points="50,10 90,50 50,90 10,50" fill="currentColor"/></svg>` },
+  star:     { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-star"><polygon points="50,5 61,35 95,35 68,57 79,90 50,70 21,90 32,57 5,35 39,35" fill="currentColor"/></svg>` },
+  triangle: { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-triangle"><polygon points="50,10 90,85 10,85" fill="currentColor"/></svg>` },
+  square:   { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-square"><rect x="15" y="15" width="70" height="70" rx="6" fill="currentColor"/></svg>` },
+  hexagon:  { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-hexagon"><polygon points="50,5 90,27 90,73 50,95 10,73 10,27" fill="currentColor"/></svg>` },
+  heart:    { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-heart"><path d="M50,88 C25,65 5,50 5,32 C5,15 18,5 32,5 C42,5 48,12 50,16 C52,12 58,5 68,5 C82,5 95,15 95,32 C95,50 75,65 50,88Z" fill="currentColor"/></svg>` },
+  cross:    { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-cross"><path d="M35,10 H65 V35 H90 V65 H65 V90 H35 V65 H10 V35 H35 Z" fill="currentColor"/></svg>` },
+  moon:     { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-moon"><path d="M60,10 C35,15 20,38 20,55 C20,78 40,95 60,95 C45,85 38,70 38,55 C38,35 48,18 60,10Z" fill="currentColor"/></svg>` },
+  drop:     { svg: `<svg viewBox="0 0 100 100" class="shape-icon shape-drop"><path d="M50,8 C50,8 85,50 85,65 C85,85 70,95 50,95 C30,95 15,85 15,65 C15,50 50,8 50,8Z" fill="currentColor"/></svg>` },
+};
+
+// ===== LEVELS =====
+const LEVELS = [
+  {
+    id: 1, cols: 4, rows: 4, activeLineCount: 4,
+    grid: [
+      [null,     "circle",  "circle",  null],
+      ["square", "square",  "star",    "star"],
+      ["star",   "triangle","triangle","square"],
+      [null,     "diamond", "diamond", null],
+    ],
+    prefilled: [],
+    lines: [
+      ["circle", "circle", "star", "star"],
+      ["square", "square", "star", "triangle"],
+      ["diamond", "diamond", "triangle", "square"],
+      ["circle", "square", "triangle", "diamond"],
+      ["star", "star", "circle", "circle"],
+    ],
+  },
+  {
+    id: 2, cols: 5, rows: 5, activeLineCount: 4,
+    grid: [
+      ["circle",  "diamond", "star",    "diamond", "circle"],
+      ["triangle","square",  "hexagon", "square",  "triangle"],
+      ["heart",   "cross",   "star",    "cross",   "heart"],
+      ["triangle","square",  "hexagon", "square",  "triangle"],
+      ["circle",  "diamond", "star",    "diamond", "circle"],
+    ],
+    prefilled: [[0,2],[2,2],[4,2]],
+    lines: [
+      ["circle","diamond","star","diamond"],
+      ["diamond","star","diamond","circle"],
+      ["triangle","square","hexagon","square"],
+      ["square","hexagon","square","triangle"],
+      ["heart","cross","cross","heart"],
+      ["cross","heart","heart","cross"],
+      ["triangle","square","hexagon","square"],
+      ["square","hexagon","square","triangle"],
+      ["circle","diamond","diamond","circle"],
+      ["diamond","circle","circle","diamond"],
+    ],
+  },
+  {
+    id: 3, cols: 5, rows: 4, activeLineCount: 4,
+    grid: [
+      ["moon","drop","star","drop","moon"],
+      ["hexagon","heart","diamond","heart","hexagon"],
+      ["cross","triangle","circle","triangle","cross"],
+      ["moon","square","star","square","moon"],
+    ],
+    prefilled: [[1,2]],
+    lines: [
+      ["moon","drop","star","drop"],
+      ["drop","star","drop","moon"],
+      ["hexagon","heart","heart","hexagon"],
+      ["heart","hexagon","hexagon","heart"],
+      ["cross","triangle","circle","triangle"],
+      ["triangle","circle","triangle","cross"],
+      ["moon","square","star","square"],
+      ["square","star","square","moon"],
+      ["circle","circle","circle","circle"],
+      ["star","star","star","star"],
+    ],
+  },
+];
+
+// ===== STATE =====
+let currentLevel = 0;
+let cellSize = 50;
+const GAP = 4;
+const PAD = 12;
+
+let state = {
+  grid: [], cols: 0, rows: 0,
+  linePool: [], activeLines: [], activeLineCount: 4,
+  totalRequired: 0, filledCount: 0,
+};
+
+let isDragging = false;
+let dragIdx = null;
+let snapRow = -1, snapCol = -1;
+let isProcessing = false;
+
+const $ = id => document.getElementById(id);
+const gameField = $('game-field');
+const linesArea = $('lines-area');
+const dragGhost = $('drag-ghost');
+const levelSelect = $('level-select');
+const gameScreen = $('game-screen');
+const lsList = $('ls-list');
+
+// ===== SCREENS =====
+function showLevelSelect() {
+  gameScreen.style.display = 'none';
+  levelSelect.style.display = 'flex';
+  renderLevelList();
+}
+
+function showGameScreen() {
+  levelSelect.style.display = 'none';
+  gameScreen.style.display = 'flex';
+}
+
+function renderLevelList() {
+  lsList.innerHTML = '';
+  LEVELS.forEach((lvl, idx) => {
+    const item = document.createElement('div');
+    item.classList.add('ls-item');
+
+    const num = document.createElement('span');
+    num.classList.add('ls-item-number');
+    num.textContent = `Уровень ${lvl.id}`;
+
+    const btn = document.createElement('button');
+    btn.classList.add('ls-item-btn');
+    btn.textContent = 'Играть';
+    btn.addEventListener('click', () => {
+      showGameScreen();
+      initLevel(idx);
+    });
+
+    item.appendChild(num);
+    item.appendChild(btn);
+    lsList.appendChild(item);
+  });
+}
+
+// ===== CALC CELL SIZE =====
+function calcCellSize() {
+  const appW = Math.min(window.innerWidth, 430);
+  const maxFieldW = appW - 32 - PAD * 2;
+  const maxFieldH = window.innerHeight * 0.46 - PAD * 2;
+  const fitW = Math.floor((maxFieldW - GAP * (state.cols - 1)) / state.cols);
+  const fitH = Math.floor((maxFieldH - GAP * (state.rows - 1)) / state.rows);
+  cellSize = Math.min(fitW, fitH, 60);
+}
+
+// ===== INIT =====
+function initLevel(idx) {
+  currentLevel = idx;
+  const lvl = LEVELS[idx];
+  if (!lvl) {
+    showOverlay('🎉 Все уровни пройдены!', 'Поздравляем!', [
+      { text: 'Заново', cls: 'btn-primary', action: () => initLevel(0) }
+    ]);
+    return;
+  }
+
+  state.cols = lvl.cols;
+  state.rows = lvl.rows;
+  state.activeLineCount = lvl.activeLineCount || 4;
+  state.filledCount = 0;
+  state.totalRequired = 0;
+  isProcessing = false;
+
+  state.grid = [];
+  for (let r = 0; r < lvl.rows; r++) {
+    state.grid[r] = [];
+    for (let c = 0; c < lvl.cols; c++) {
+      const shape = lvl.grid[r][c];
+      if (!shape) { state.grid[r][c] = null; continue; }
+      const pre = lvl.prefilled.some(p => p[0] === r && p[1] === c);
+      state.grid[r][c] = { shape, filled: pre };
+      state.totalRequired++;
+      if (pre) state.filledCount++;
+    }
+  }
+
+  state.linePool = lvl.lines.map(l => [...l]);
+  state.activeLines = [];
+  for (let i = 0; i < state.activeLineCount && state.linePool.length; i++) {
+    state.activeLines.push(state.linePool.shift());
+  }
+
+  calcCellSize();
+  $('level-info').textContent = `Level ${lvl.id}`;
+  updateLinesLeft();
+  renderField();
+  renderLines();
+  hideOverlay();
+}
+
+// ===== RENDER FIELD =====
+function renderField() {
+  gameField.style.gap = GAP + 'px';
+  gameField.style.padding = PAD + 'px';
+  gameField.style.gridTemplateColumns = `repeat(${state.cols}, ${cellSize}px)`;
+  gameField.style.gridTemplateRows = `repeat(${state.rows}, ${cellSize}px)`;
+  gameField.innerHTML = '';
+
+  for (let r = 0; r < state.rows; r++) {
+    for (let c = 0; c < state.cols; c++) {
+      const d = state.grid[r][c];
+      const el = document.createElement('div');
+      el.classList.add('cell');
+      el.style.width = cellSize + 'px';
+      el.style.height = cellSize + 'px';
+      el.dataset.row = r;
+      el.dataset.col = c;
+
+      if (!d) {
+        el.classList.add('empty-no-shape');
+      } else if (d.filled) {
+        el.classList.add('filled');
+        el.innerHTML = SHAPES[d.shape].svg;
+      } else {
+        el.classList.add('empty-with-shape');
+        el.innerHTML = SHAPES[d.shape].svg;
+      }
+      gameField.appendChild(el);
+    }
+  }
+}
+
+// ===== RENDER LINES (same cellSize as field) =====
+function renderLines() {
+  linesArea.innerHTML = '';
+  state.activeLines.forEach((line, idx) => {
+    const row = document.createElement('div');
+    row.classList.add('line-row');
+    row.style.gap = GAP + 'px';
+    row.dataset.lineIdx = idx;
+
+    line.forEach(shape => {
+      const cr = document.createElement('div');
+      cr.classList.add('line-crystal');
+      cr.style.width = cellSize + 'px';
+      cr.style.height = cellSize + 'px';
+      cr.innerHTML = SHAPES[shape].svg;
+      row.appendChild(cr);
+    });
+
+    row.addEventListener('pointerdown', e => startDrag(e, idx));
+    linesArea.appendChild(row);
+  });
+}
+
+// ===== GRID GEOMETRY =====
+function getGridGeom() {
+  const rect = gameField.getBoundingClientRect();
+  return {
+    x0: rect.left + PAD,
+    y0: rect.top + PAD,
+    step: cellSize + GAP,
+    rect
+  };
+}
+
+// ===== DRAG =====
+function startDrag(e, idx) {
+  if (isProcessing) return;
+  e.preventDefault();
+  isDragging = true;
+  dragIdx = idx;
+  snapRow = -1; snapCol = -1;
+
+  const line = state.activeLines[idx];
+  dragGhost.innerHTML = '';
+  dragGhost.style.gap = GAP + 'px';
+
+  line.forEach(shape => {
+    const gc = document.createElement('div');
+    gc.classList.add('ghost-crystal');
+    gc.style.width = cellSize + 'px';
+    gc.style.height = cellSize + 'px';
+    gc.innerHTML = SHAPES[shape].svg;
+    dragGhost.appendChild(gc);
+  });
+
+  dragGhost.style.display = 'flex';
+  positionGhost(e.clientX, e.clientY, line.length);
+
+  const rows = linesArea.querySelectorAll('.line-row');
+  if (rows[idx]) rows[idx].classList.add('dragging');
+
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+}
+
+function positionGhost(cx, cy, len) {
+  const { x0, y0, step, rect } = getGridGeom();
+  const ghostW = len * cellSize + (len - 1) * GAP;
+  const margin = cellSize;
+
+  clearHighlights();
+
+  const nearField =
+    cx >= rect.left - margin && cx <= rect.right + margin &&
+    cy >= rect.top - margin && cy <= rect.bottom + margin;
+
+  if (nearField) {
+    // Snap to grid
+    const ghostLeft = cx - ghostW / 2;
+    let col = Math.round((ghostLeft - x0) / step);
+    let row = Math.round((cy - y0 - cellSize / 2) / step);
+
+    // Allow partial overhang but at least 1 crystal on field
+    col = Math.max(-(len - 1), Math.min(state.cols - 1, col));
+    row = Math.max(0, Math.min(state.rows - 1, row));
+
+    snapRow = row;
+    snapCol = col;
+
+    dragGhost.style.left = (x0 + col * step) + 'px';
+    dragGhost.style.top = (y0 + row * step) + 'px';
+    dragGhost.style.transform = 'none';
+    dragGhost.classList.add('snapped');
+
+    showPreview(row, col, len);
+  } else {
+    // Free float
+    dragGhost.style.left = cx + 'px';
+    dragGhost.style.top = cy + 'px';
+    dragGhost.style.transform = 'translate(-50%, -50%)';
+    dragGhost.classList.remove('snapped');
+    snapRow = -1; snapCol = -1;
+  }
+}
+
+function showPreview(row, col, len) {
+  const line = state.activeLines[dragIdx];
+  if (!line) return;
+
+  for (let i = 0; i < len; i++) {
+    const c = col + i;
+    if (c < 0 || c >= state.cols) continue;
+
+    const cellEl = gameField.querySelector(`.cell[data-row="${row}"][data-col="${c}"]`);
+    if (!cellEl) continue;
+
+    const cellData = state.grid[row][c];
+    const crystal = line[i];
+
+    if (!cellData) {
+      // No cell
+    } else if (cellData.shape !== crystal) {
+      cellEl.classList.add('preview-miss');
+    } else if (cellData.filled) {
+      cellEl.classList.add('preview-conflict');
+    } else {
+      cellEl.classList.add('preview-ok');
+    }
+  }
+}
+
+function clearHighlights() {
+  gameField.querySelectorAll('.cell').forEach(el => {
+    el.classList.remove('preview-ok', 'preview-conflict', 'preview-miss');
+  });
+}
+
+function onMove(e) {
+  if (!isDragging) return;
+  e.preventDefault();
+  const line = state.activeLines[dragIdx];
+  if (line) positionGhost(e.clientX, e.clientY, line.length);
+}
+
+function onUp(e) {
+  if (!isDragging) return;
+  e.preventDefault();
+  isDragging = false;
+  document.removeEventListener('pointermove', onMove);
+  document.removeEventListener('pointerup', onUp);
+
+  dragGhost.style.display = 'none';
+  dragGhost.classList.remove('snapped');
+  clearHighlights();
+
+  const line = state.activeLines[dragIdx];
+  if (snapRow >= 0 && line) {
+    placeLine(dragIdx, snapRow, snapCol);
+  } else {
+    const rows = linesArea.querySelectorAll('.line-row');
+    if (rows[dragIdx]) rows[dragIdx].classList.remove('dragging');
+  }
+
+  dragIdx = null;
+  snapRow = -1; snapCol = -1;
+}
+
+// ===== PLACE LINE =====
+function placeLine(lineIdx, row, startCol) {
+  const line = state.activeLines[lineIdx];
+  if (!line) return;
+  isProcessing = true;
+
+  const results = [];
+
+  for (let i = 0; i < line.length; i++) {
+    const col = startCol + i;
+    const crystal = line[i];
+
+    if (col < 0 || col >= state.cols) {
+      results.push({ row, col: Math.max(0, Math.min(col, state.cols - 1)), type: 'miss' });
+      continue;
+    }
+
+    const cell = state.grid[row][col];
+
+    if (!cell) {
+      results.push({ row, col, type: 'miss' });
+    } else if (cell.shape !== crystal) {
+      results.push({ row, col, type: 'miss' });
+    } else if (cell.filled) {
+      results.push({ row, col, type: 'conflict' });
+      cell.filled = false;
+      state.filledCount--;
+    } else {
+      results.push({ row, col, type: 'ok' });
+      cell.filled = true;
+      state.filledCount++;
+    }
+  }
+
+  animateResults(results);
+
+  // Consume line, refill
+  if (state.linePool.length > 0) {
+    state.activeLines[lineIdx] = state.linePool.shift();
+  } else {
+    state.activeLines.splice(lineIdx, 1);
+  }
+  updateLinesLeft();
+
+  setTimeout(() => {
+    isProcessing = false;
+    renderField();
+    renderLines();
+    checkWinLose();
+  }, 500);
+}
+
+function animateResults(results) {
+  results.forEach((r, i) => {
+    const cellEl = gameField.querySelector(`.cell[data-row="${r.row}"][data-col="${r.col}"]`);
+    if (!cellEl) return;
+
+    setTimeout(() => {
+      if (r.type === 'ok') {
+        cellEl.classList.remove('empty-with-shape');
+        cellEl.classList.add('filled', 'anim-pop');
+        const d = state.grid[r.row][r.col];
+        if (d) cellEl.innerHTML = SHAPES[d.shape].svg;
+      } else if (r.type === 'conflict') {
+        cellEl.classList.add('anim-conflict');
+        setTimeout(() => {
+          cellEl.classList.remove('filled');
+          cellEl.classList.add('empty-with-shape');
+        }, 200);
+      } else {
+        cellEl.classList.add('anim-fall');
+      }
+    }, i * 80);
+  });
+}
+
+// ===== WIN / LOSE =====
+function checkWinLose() {
+  if (state.filledCount >= state.totalRequired) {
+    setTimeout(() => {
+      const btns = [
+        { text: 'Заново', cls: 'btn-secondary', action: () => initLevel(currentLevel) },
+      ];
+      if (currentLevel + 1 < LEVELS.length) {
+        btns.unshift({ text: 'Дальше', cls: 'btn-primary', action: () => initLevel(currentLevel + 1) });
+      }
+      btns.push({ text: 'Уровни', cls: 'btn-secondary', action: () => { hideOverlay(); showLevelSelect(); } });
+      showOverlay('✨ Победа!', 'Картинка собрана!', btns);
+    }, 300);
+    return;
+  }
+
+  if (state.activeLines.length === 0 && state.linePool.length === 0) {
+    setTimeout(() => {
+      showOverlay('💔 Поражение', `Осталось: ${state.totalRequired - state.filledCount} ячеек`, [
+        { text: 'Заново', cls: 'btn-primary', action: () => initLevel(currentLevel) },
+        { text: 'Уровни', cls: 'btn-secondary', action: () => { hideOverlay(); showLevelSelect(); } },
+      ]);
+    }, 300);
+  }
+}
+
+// ===== UI HELPERS =====
+function updateLinesLeft() {
+  const n = state.activeLines.length + state.linePool.length;
+  $('lines-left').textContent = `Линий: ${n}`;
+}
+
+function showOverlay(title, sub, buttons) {
+  const inner = $('overlay-inner');
+  inner.innerHTML = `<h2>${title}</h2><p>${sub}</p>`;
+  buttons.forEach(b => {
+    const btn = document.createElement('button');
+    btn.textContent = b.text;
+    btn.className = b.cls;
+    btn.addEventListener('click', b.action);
+    inner.appendChild(btn);
+  });
+  $('overlay').classList.add('show');
+}
+
+function hideOverlay() { $('overlay').classList.remove('show'); }
+
+window.addEventListener('resize', () => {
+  calcCellSize();
+  renderField();
+  renderLines();
+});
+
+// ===== START =====
+showLevelSelect();
+
+// Back button
+$('btn-back').addEventListener('click', () => {
+  isDragging = false;
+  isProcessing = false;
+  showLevelSelect();
+});
+</script>
+</body>
+</html>
